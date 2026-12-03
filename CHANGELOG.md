@@ -9,6 +9,10 @@ Every tier T1+ change must reference its manifest id here (enforced by
 
 ## [Unreleased]
 
+- Install the governance framework at Forge’s repository root so agent
+  instructions, GitHub workflows, and base-revision policy lookups share
+  the same paths (manifest: 20261203-1608-adopt-root-governance).
+
 ## [0.1.0] - 2026-09-29
 
 ### Added

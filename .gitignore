@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Governance: local credentials and generated validation report
+.env.*
+!.env.example
+/audit/last-validation.json
