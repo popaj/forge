@@ -27,14 +27,14 @@
   ],
   "gate_evidence": {
     "G0": "git diff --check origin/main -> no whitespace errors",
-    "G1": "bash scripts/validate.sh -> 23 validator tests passed",
+    "G1": "bash scripts/validate.sh -> 24 validator tests passed",
     "G2": "bash scripts/validate.sh -> secret_scan: clean",
     "G3": "Pending human review of root guardrails and ownership.",
     "G4": "git diff --name-only origin/main -> README.md, CHANGELOG.md and docs/reproducible-verification.md included",
     "G5": "Pending clean-clone verification of the reviewed revision.",
     "G6": "bash scripts/validate.sh -> no matching audit entry; append only when manifest is finalized",
     "G7": "bash scripts/validate.sh -> exited 1: missing approval reference and audit entry",
-    "G8": "git cat-file -e origin/main:policy/rules.json -> exit 128: the bootstrap base lacks the root rules file"
+    "G8": "python3 scripts/classify_diff.py --base 3afc78d --head HEAD --select-manifest required -> T3; external approval pending"
   },
   "files": [
     ".gitattributes",
@@ -58,6 +58,7 @@
     "docs/incident-response.md",
     "docs/reproducible-verification.md",
     "manifests/20260929-0000-bootstrap.md",
+    "manifests/20261203-1657-verify-governance-relocations.md",
     "manifests/README.md",
     "manifests/TEMPLATE.md",
     "policy/HUMAN_BOUNDARIES.md",
@@ -82,7 +83,7 @@
 
 # Adopt governance at the Forge repository root
 
-[PR #1](https://github.com/popaj/forge/pull/1) merged the proposal. It did not review this implementation. The bootstrap base is `55bbfea`; it has no root `policy/rules.json`. The classifier remains unchanged.
+[PR #1](https://github.com/popaj/forge/pull/1) merged the proposal. [PR #3](https://github.com/popaj/forge/pull/3) merged the verifier fix. This installation uses the verifier from base `3afc78d`, which reads the base rules from their original location.
 
 ## Pending human review
 

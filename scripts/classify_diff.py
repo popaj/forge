@@ -37,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+from policy_check import ID_RE
 
 TIER_ORDER = {"T0": 0, "T1": 1, "T2": 2, "T3": 3}
 
@@ -55,10 +56,17 @@ def git(args, cwd=None):
     return p.stdout
 
 
+def governance_path_at(rev, path):
+    """Prefer the installed layout; recognize the original Forge distribution."""
+    if git(["ls-tree", "--name-only", rev, "--", "policy/rules.json"]).strip():
+        return path
+    return "agent-governance/" + path
+
+
 def load_rules_from_base(base):
     """Read policy/rules.json as it existed at `base`, not the working tree."""
     try:
-        text = git(["show", "%s:policy/rules.json" % base])
+        text = git(["show", "%s:%s" % (base, governance_path_at(base, "policy/rules.json"))])
     except RuntimeError as e:
         raise SystemExit("cannot read policy/rules.json at base %r: %s" % (base, e))
     return json.loads(text)
@@ -67,6 +75,34 @@ def load_rules_from_base(base):
 def changed_paths(base, head):
     out = git(["diff", "--name-only", base, head])
     return sorted(x for x in out.splitlines() if x)
+
+
+def change_manifests(base, head):
+    """Compare manifest blobs by ID so an unchanged relocation isn't a change."""
+    def manifests_at(rev):
+        directory = governance_path_at(rev, "manifests/")
+        entries = git(["ls-tree", "-rz", rev, "--", directory])
+        manifests = {}
+        for entry in entries.split("\0"):
+            if not entry:
+                continue
+            metadata, path = entry.split("\t", 1)
+            name = path[len(directory):]
+            if name.endswith(".md") and ID_RE.fullmatch(name[:-3]):
+                manifests[name] = (metadata, path)
+        return manifests
+
+    before = manifests_at(base)
+    after = manifests_at(head)
+    changed = [name for name, (blob, _) in after.items()
+               if name not in before or before[name][0] != blob]
+    if any(name in before for name in changed):
+        # A pending draft can be finalized by this change. An already
+        # audited ID cannot be recycled as the manifest of a new change.
+        log = git(["show", "%s:%s" % (base, governance_path_at(base, "audit/log.jsonl"))])
+        recorded = {json.loads(line)["id"] for line in log.splitlines() if line.strip()}
+        changed = [name for name in changed if name[:-3] not in recorded]
+    return [after[name][1] for name in changed]
 
 
 def diff_added_lines(base, head):
@@ -121,8 +157,12 @@ def derive_tier(paths, base, head, rules):
     return level, sorted(dimensions), reasons
 
 
-def load_manifest_meta(path):
-    text = open(path, encoding="utf-8").read()
+def load_manifest_meta(path, revision=None):
+    if revision:
+        text = git(["show", "%s:%s" % (revision, path)])
+    else:
+        with open(path, encoding="utf-8") as stream:
+            text = stream.read()
     m = re.match(r"^\s*```json[ \t]*\n(.*?)\n```", text, re.S)
     if not m:
         raise SystemExit("%s: must begin with a ```json meta block" % path)
@@ -134,11 +174,29 @@ def main():
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", required=True)
     ap.add_argument("--manifest", help="manifests/<id>.md to cross-check; optional")
+    ap.add_argument("--select-manifest", choices=("required", "if-changed"),
+                    help="check the unique new or updated manifest across both revisions")
     args = ap.parse_args()
+
+    if args.manifest:
+        args.manifest = os.path.abspath(args.manifest)
+    os.chdir(git(["rev-parse", "--show-toplevel"]).strip())
+    if args.select_manifest:
+        if args.manifest:
+            ap.error("--select-manifest and --manifest are mutually exclusive")
+        candidates = change_manifests(args.base, args.head)
+        if not candidates and args.select_manifest == "if-changed":
+            print("No new or updated manifest in the local commit range; skipping local G8.")
+            return 0
+        if len(candidates) != 1:
+            ap.error("expected exactly one new or updated manifest; found %s" % candidates)
+        args.manifest = candidates[0]
 
     rules = load_rules_from_base(args.base)
     paths = changed_paths(args.base, args.head)
-    derived, dimensions, reasons = derive_tier(paths, args.base, args.head, rules)
+    prefix = governance_path_at(args.head, "")
+    risk_paths = sorted(set(paths) | {path.removeprefix(prefix) for path in paths})
+    derived, dimensions, reasons = derive_tier(risk_paths, args.base, args.head, rules)
 
     result = {
         "base": args.base,
@@ -152,7 +210,7 @@ def main():
     }
 
     if args.manifest:
-        meta = load_manifest_meta(args.manifest)
+        meta = load_manifest_meta(args.manifest, args.head if args.select_manifest else None)
         declared = meta.get("risk_tier")
         manifest_files = sorted(meta.get("files", []))
         result["declared_tier"] = declared
@@ -165,13 +223,24 @@ def main():
                 "manifest under-classifies: declared %s, derived %s (%s)"
                 % (declared, derived, "; ".join(reasons) or "no specific rule, but non-doc files present"))
 
-        if manifest_files != paths:
-            missing = set(paths) - set(manifest_files)
-            extra = set(manifest_files) - set(paths)
+        manifest_path = os.path.relpath(args.manifest)
+        manifest_name = os.path.basename(manifest_path)
+        bookkeeping = set()
+        if (ID_RE.fullmatch(os.path.splitext(manifest_name)[0])
+                and manifest_path == governance_path_at(args.head, "manifests/" + manifest_name)):
+            for rev in (args.base, args.head):
+                bookkeeping.add(governance_path_at(rev, "manifests/" + manifest_name))
+                bookkeeping.add(governance_path_at(rev, "audit/log.jsonl"))
+        expected = sorted(path.removeprefix(prefix) for path in paths if path not in bookkeeping)
+        if manifest_files != expected:
+            missing = set(expected) - set(manifest_files)
+            extra = set(manifest_files) - set(expected)
             if missing:
                 result["errors"].append("files changed but not declared in manifest: %s" % sorted(missing))
             if extra:
                 result["errors"].append("files declared but not actually changed: %s" % sorted(extra))
+            if len(set(manifest_files)) != len(manifest_files):
+                result["errors"].append("duplicate paths declared in manifest")
 
         if derived in ("T3",):
             approval = meta.get("human_approval", {}) or {}

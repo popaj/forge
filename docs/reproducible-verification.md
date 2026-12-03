@@ -23,13 +23,22 @@ python3 -m unittest discover -s tests
 
 ## Why it is reproducible
 
+PR verification uses `--select-manifest required`. It compares manifest
+IDs and Git blobs across both commits: an unchanged move is not a new
+manifest, and a changed draft is eligible only if its ID was not already
+audited at the base. Zero or multiple candidates fail the PR check.
+The selected manifest is read from the head commit. It declares every
+changed path except itself and the audit log; both remain in the risk scan.
+Removed paths remain in scope and can be verified from Git history.
+
 - **No third-party code.** `policy_check.py`, `classify_diff.py`, and
   `secret_scan.py` are all stdlib-only. There is no supply chain below git
   and the OS Python, and no lockfile to pin.
 - **No network, no environment-dependent inputs.** Every check is a pure
   function of repository content at specific revisions.
 - **The rule cannot mark its own homework.** `classify_diff.py` reads
-  `policy/rules.json` from the base commit via `git show`, never from the
+  `policy/rules.json` from the base commit via `git show` (under
+  `agent-governance/` for Forge's original layout), never from the
   working tree of the diff being judged — this is the specific property
   that closes the "diff edits its own rules" bypass found in an earlier
   design.
