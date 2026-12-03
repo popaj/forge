@@ -9,6 +9,10 @@ Every tier T1+ change must reference its manifest id here (enforced by
 
 ## [Unreleased]
 
+- Verify repository relocations against the base revision's policy, select
+  the change manifest by ID and content, and accept paths with a recorded
+  deletion (manifest: 20261203-1657-verify-governance-relocations).
+
 ## [0.1.0] - 2026-09-29
 
 ### Added

@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 
@@ -233,6 +234,19 @@ def _chain_hash(prev_hash, line_without_hash_field):
 # Checks
 # --------------------------------------------------------------------------
 
+def recorded_file(root, path):
+    if os.path.isfile(os.path.join(root, path)):
+        return True
+    # Manifests outlive their files. A committed deletion (including the
+    # source of a rename) proves the path existed on the base side. G8
+    # separately verifies membership in the particular change's diff.
+    deletion = subprocess.run(
+        ["git", "--literal-pathspecs", "log", "-1", "--format=%H", "--no-renames",
+         "--diff-filter=D", "HEAD", "--", path],
+        cwd=root, capture_output=True, text=True)
+    return deletion.returncode == 0 and bool(deletion.stdout.strip())
+
+
 def _check_manifest(check, root, rel, meta, audit_by_id, changelog_text, policy, hb_paths):
     prefix = rel + ": "
     mid = meta.get("id")
@@ -296,7 +310,7 @@ def _check_manifest(check, root, rel, meta, audit_by_id, changelog_text, policy,
     check(ok_files, "C2", prefix + "files must be relative paths without '..'")
     if ok_files:
         for f in files:
-            check(os.path.isfile(os.path.join(root, f)), "C2", prefix + "listed file missing: %s" % f)
+            check(recorded_file(root, f), "C2", prefix + "listed file missing: %s" % f)
 
     triggers = []
     if ok_files:

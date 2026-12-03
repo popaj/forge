@@ -42,15 +42,8 @@ step "shell-syntax" bash -n scripts/validate.sh scripts/new_change.sh
 # authoritative run happens in CI, where --base is the actual PR base and
 # cannot be spoofed by checking out a different local branch.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git rev-parse HEAD~1 >/dev/null 2>&1; then
-  new_manifest="$(git diff --name-only --diff-filter=A HEAD~1 HEAD -- manifests/ | grep -v -e README.md -e TEMPLATE.md | head -1 || true)"
-  if [ -n "${new_manifest:-}" ]; then
-    step "diff-faithfulness (G8, local, base=HEAD~1)" \
-      python3 scripts/classify_diff.py --base HEAD~1 --head HEAD --manifest "$new_manifest"
-  else
-    echo
-    echo "== diff-faithfulness (G8) =="
-    echo "no new manifest in HEAD~1..HEAD; skipping locally (CI runs this against the real PR base for every change)"
-  fi
+  step "diff-faithfulness (G8, local, base=HEAD~1)" \
+    python3 scripts/classify_diff.py --base HEAD~1 --head HEAD --select-manifest if-changed
 else
   echo
   echo "== diff-faithfulness (G8) =="
