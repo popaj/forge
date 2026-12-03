@@ -11,11 +11,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
 sys.path.insert(0, SCRIPTS)
 
 import classify_diff as cd  # noqa: E402
+from policy_check import recorded_file
 
 
 RULES = {
@@ -141,6 +143,55 @@ class ClassifyDiffTests(unittest.TestCase):
         meta = cd.load_manifest_meta(mpath)
         manifest_files = sorted(meta["files"])
         self.assertNotEqual(manifest_files, paths)
+
+    def test_relocation_uses_base_rules_and_selects_only_pending_manifest(self):
+        root = Path(self.root)
+        legacy = root / "agent-governance"
+        legacy.mkdir()
+        (root / "policy").rename(legacy / "policy")
+        (legacy / "audit").mkdir()
+        (legacy / "manifests").mkdir()
+        historical = "20260101-0000-bootstrap"
+        active = "20260102-0000-install"
+        (legacy / "audit/log.jsonl").write_text(json.dumps({"id": historical}) + "\n")
+        for mid in (historical, active):
+            (legacy / "manifests" / (mid + ".md")).write_text(mid)
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "legacy layout")
+        git(root, "tag", "legacy")
+        for child in legacy.iterdir():
+            child.rename(root / child.name)
+        path = root / "manifests" / (active + ".md")
+        (root / "policy/rules.json").write_text("{}")
+        with (root / "audit/log.jsonl").open("a") as log:
+            log.write(json.dumps({"id": active}) + "\n")
+        (root / "auth/login.py").unlink()
+        git(root, "add", "-A")
+        os.chdir(root)
+        git(root, "commit", "-qm", "install")
+        paths = cd.changed_paths("legacy", "HEAD")
+        declared = [p for p in paths if p not in ("audit/log.jsonl", str(path.relative_to(root)))]
+        meta = {"risk_tier": "T3", "files": declared,
+                "human_approval": {"approval_ref": "https://example.test/review/1"}}
+        path.write_text("```json\n" + json.dumps(meta) + "\n```\n")
+        git(root, "commit", "-qam", "finalize draft")
+        self.assertEqual(cd.load_rules_from_base("legacy"), RULES)
+        self.assertEqual(cd.change_manifests("legacy", "HEAD"), [str(path.relative_to(root))])
+        self.assertTrue(recorded_file(root, "auth/login.py"))
+        self.assertFalse(recorded_file(root, "auth/nonexistent.py"))
+        result = subprocess.run([sys.executable, os.path.join(SCRIPTS, "classify_diff.py"),
+                                 "--base", "legacy", "--head", "HEAD", "--select-manifest", "required"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["derived_tier"], "T3")
+
+        second = root / "manifests/20260103-0000-extra.md"
+        second.write_text("another draft")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", "ambiguous selection")
+        result = subprocess.run(result.args, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected exactly one", result.stderr)
 
     def test_t3_without_approval_ref_is_an_error_via_main(self):
         self._branch("needsapproval")

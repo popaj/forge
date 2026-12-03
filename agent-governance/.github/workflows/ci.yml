@@ -41,12 +41,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          new_manifest="$(git diff --name-only --diff-filter=A "$BASE_SHA" "$HEAD_SHA" -- manifests/ | grep -v -e README.md -e TEMPLATE.md | head -1 || true)"
-          if [ -z "$new_manifest" ]; then
-            echo "no new manifest in this PR; a change without a manifest should not merge (see CONTRIBUTING.md)"
-            exit 1
-          fi
-          python3 scripts/classify_diff.py --base "$BASE_SHA" --head "$HEAD_SHA" --manifest "$new_manifest"
+          python3 scripts/classify_diff.py --base "$BASE_SHA" --head "$HEAD_SHA" --select-manifest required
 
       # External approval resolution requires organization-specific
       # credentials this workflow does not assume; see
