@@ -29,9 +29,9 @@
     "G0": "git diff --check origin/main -> no whitespace errors",
     "G1": "bash scripts/validate.sh -> 24 validator tests passed",
     "G2": "bash scripts/validate.sh -> secret_scan: clean",
-    "G3": "Pending human review of root guardrails and ownership.",
+    "G3": "git diff --quiet 3afc78d:agent-governance/scripts HEAD:scripts -> exit 0; verifier scripts moved without modification",
     "G4": "git diff --name-only origin/main -> README.md, CHANGELOG.md and docs/reproducible-verification.md included",
-    "G5": "Pending clean-clone verification of the reviewed revision.",
+    "G5": "bash scripts/validate.sh (fresh local clone of 7676556) -> 24 tests passed; full validation failed on pending governance records",
     "G6": "bash scripts/validate.sh -> no matching audit entry; append only when manifest is finalized",
     "G7": "bash scripts/validate.sh -> exited 1: missing approval reference and audit entry",
     "G8": "python3 scripts/classify_diff.py --base 3afc78d --head HEAD --select-manifest required -> T3; external approval pending"
