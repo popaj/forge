@@ -25,8 +25,9 @@ Read `POLICY.md` before your first change. The enforced form is
    need to touch something outside it, stop and re-scope the manifest
    first — do not silently expand scope and fix the manifest afterward.
 5. **Verify.** `bash scripts/validate.sh` must exit 0. This includes G8: it
-   compares your manifest's `files` and `risk_tier` against your actual
-   `git diff`, using risk rules read from the base commit — not from your
+   checks the latest commit when it adds a manifest; it does not check
+   uncommitted changes. CI compares your manifest's `files` and `risk_tier`
+   against the PR diff, using risk rules read from the base commit — not from your
    own diff, so you cannot loosen the rules in the same change that needs
    them loosened. Record *observed* evidence per gate: exact command plus
    the actual result. A string like "passed" with no command is not

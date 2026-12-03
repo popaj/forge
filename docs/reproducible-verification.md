@@ -55,9 +55,13 @@ review, because that requires reading an external system (your PR host,
 your ticket tracker) with credentials a local clone or an agent's sandbox
 does not have. This is intentional, not a gap to close locally: if a local
 run *could* fully verify approval, an agent running locally could forge it.
-The CI job that runs `scripts/verify_approval_external.py` with
-repo-scoped, read-only credentials is the actual approval gate; treat a
-green `validate.sh` alone as "structurally complete," not as "approved."
+Locally, the classifier step only considers `HEAD~1..HEAD` and skips when
+it finds no newly added manifest in that range. It does not check pending
+edits. On PRs, CI uses the event’s base and head commits instead.
+
+The external approval resolver is a stub and its workflow step is inactive.
+A green run does not prove human approval. See the
+[setup guide](governance-setup.md) for the integration required.
 
 ## Pinning the pipeline (optional, stronger)
 
