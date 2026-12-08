@@ -9,6 +9,9 @@ Every tier T1+ change must reference its manifest id here (enforced by
 
 ## [Unreleased]
 
+- Describe Forge’s delegation boundary with a bug fix an agent can finish
+  and a caller contract that needs a human decision (manifest: 20261208-1130-document-delegated-bug-fix).
+
 - Install the governance framework at Forge’s repository root so agent
   instructions, GitHub workflows, and base-revision policy lookups share
   the same paths (manifest: 20261203-1608-adopt-root-governance).
