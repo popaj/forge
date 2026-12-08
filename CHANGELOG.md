@@ -9,6 +9,9 @@ Every tier T1+ change must reference its manifest id here (enforced by
 
 ## [Unreleased]
 
+- Document how to investigate a failed check on a merged revision and
+  reproduce a bug before fixing it (manifest: 20261208-1148-reconcile-merged-verification).
+
 - Describe Forge’s delegation boundary with a bug fix an agent can finish
   and a caller contract that needs a human decision (manifest: 20261208-1130-document-delegated-bug-fix).
 

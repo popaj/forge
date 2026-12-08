@@ -63,6 +63,42 @@ The external approval resolver is a stub and its workflow step is inactive.
 A green run does not prove human approval. See the
 [setup guide](governance-setup.md) for the integration required.
 
+## When a merged revision fails locally
+
+First identify which revision and check failed. For example, on Forge at
+`48ea054`, the following commands distinguish a failing change from a
+failing unit test:
+
+```bash
+git show -s --format='%H %P' 48ea054
+python3 scripts/classify_diff.py --base 123dbaf --head 48ea054 --select-manifest required
+```
+
+The first command identifies `123dbaf` as the parent. The second rejects the
+README change: declared T0, derived T3, no approval reference. At `48ea054`,
+`bash scripts/validate.sh` also reports six policy-check failures across
+three manifests despite all 24 unit tests passing.
+
+For a hosted merge, compare the PR's actual base and head with the
+revision tested by the `verify` job. Check its conclusion and the branch
+rule in effect at merge time, including any recorded bypass. A push job on
+`main` runs after the commit lands. Its result alone cannot explain whether
+a pre-merge check ran or was required. Record the run and rule evidence
+before attributing a cause.
+
+## Test-first fixes
+
+For a reproducible bug, start with the smallest test that fails for the
+reported reason. Fix the behavior, rerun that test, then run the suite.
+The regression test belongs with the fix; a separate failing commit or
+methodology checklist adds no evidence about the final behavior.
+
+For the README case, the open decision is whether this specific prose
+should require human approval. If the policy owner chooses different
+behavior, use the actual diff as the regression case and retain the
+Git-backed tests for sensitive changes, including relocated code. A
+decision about one example does not settle the treatment of all Markdown.
+
 ## Pinning the pipeline (optional, stronger)
 
 Version tags (`actions/checkout@v4`) can move. Resolve the tag to a commit
